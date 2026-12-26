@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -28,6 +28,14 @@ function branch(name: string) {
   git('switch', 'main');
 }
 
+function addOrigin() {
+  const origin = path.join(root, 'origin.git');
+  git('init', '--bare', '-b', 'main', origin);
+  git('remote', 'add', 'origin', origin);
+  git('push', 'origin', 'main');
+  return origin;
+}
+
 /** Replaces GitHub: `gh` prints these pull requests, or fails as it does with no network. */
 function fakeGh(pulls: object[] | 'offline') {
   const gh = path.join(root, 'bin', 'gh');
@@ -50,7 +58,7 @@ const branches = () => git('for-each-ref', '--format=%(refname:short)', 'refs/he
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'prune-'));
   repo = path.join(root, 'repo');
-  execFileSync('mkdir', [repo, path.join(root, 'bin')]);
+  for (const directory of [repo, path.join(root, 'bin')]) mkdirSync(directory);
   env = {
     ...process.env,
     PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`,
@@ -153,10 +161,7 @@ describe('prune local branches', () => {
   });
 
   it('without GitHub, says so and removes by gone upstream and patch equivalence', () => {
-    const origin = path.join(root, 'origin.git');
-    git('init', '--bare', '-b', 'main', origin);
-    git('remote', 'add', 'origin', origin);
-    git('push', 'origin', 'main');
+    addOrigin();
     branch('feat/gone');
     git('push', '-u', 'origin', 'feat/gone');
     git('push', 'origin', '--delete', 'feat/gone');
@@ -172,11 +177,9 @@ describe('prune local branches', () => {
     expect(output).toContain('upstream is gone');
     expect(branches()).toEqual(['feat/unpushed', 'main']);
   });
+
   it('with GitHub, keeps a gone-upstream branch that has unique commits and no merged PR', () => {
-    const origin = path.join(root, 'origin.git');
-    git('init', '--bare', '-b', 'main', origin);
-    git('remote', 'add', 'origin', origin);
-    git('push', 'origin', 'main');
+    addOrigin();
     branch('feat/abandoned');
     git('push', '-u', 'origin', 'feat/abandoned');
     git('push', 'origin', '--delete', 'feat/abandoned');
@@ -188,10 +191,7 @@ describe('prune local branches', () => {
   });
 
   it('compares with main on origin, fetched first, when local main is behind', () => {
-    const origin = path.join(root, 'origin.git');
-    git('init', '--bare', '-b', 'main', origin);
-    git('remote', 'add', 'origin', origin);
-    git('push', 'origin', 'main');
+    const origin = addOrigin();
     branch('feat/landed');
     // Lands on origin's main from another clone, as a squash merge of one commit would.
     const other = path.join(root, 'other');
@@ -201,5 +201,56 @@ describe('prune local branches', () => {
     git('-C', other, 'push', 'origin', 'main');
 
     expect(prune().output).toContain('feat/landed: no commits main lacks');
+  });
+
+  it('keeps a worktree that has another worktree inside it', () => {
+    writeFileSync(path.join(repo, '.git/info/exclude'), 'nested/\n');
+    const outer = path.join(root, 'outer');
+    git('worktree', 'add', '-b', 'feat/outer', outer);
+    const inner = path.join(outer, 'nested');
+    git('worktree', 'add', '-b', 'feat/inner', inner);
+    writeFileSync(path.join(inner, 'notes.txt'), 'unsaved');
+
+    const { output } = prune(['--apply']);
+
+    expect(existsSync(path.join(inner, 'notes.txt'))).toBe(true);
+    expect(output).toContain(`Kept feat/outer: worktree ${realpathSync(outer)} contains another worktree`);
+  });
+
+  it('keeps a branch whose only unique content is in a merge commit', () => {
+    branch('feat/side');
+    git('switch', '-c', 'feat/merge', 'main');
+    commit('own.txt');
+    git('switch', 'main');
+    git('merge', '--ff-only', 'feat/merge');
+    git('switch', '-c', 'feat/resolved', 'main~1');
+    git('merge', '--no-commit', '--no-ff', 'main');
+    commit('only-in-merge.txt');
+    git('switch', 'main');
+
+    prune(['--apply']);
+
+    expect(branches()).toContain('feat/resolved');
+  });
+
+  it('reports a branch git refuses to delete and carries on', () => {
+    git('branch', 'feat/a-busy');
+    git('branch', 'feat/b-done');
+    const worktree = path.join(root, 'busy');
+    git('worktree', 'add', worktree, 'feat/a-busy');
+    // Stopped mid-rebase: the worktree is detached, yet git still counts the branch as in use.
+    spawnSync('git', ['rebase', '--root', '--no-ff', '--exec', 'false'], { cwd: worktree, env });
+
+    const { status, output } = prune(['--apply']);
+
+    expect(status).toBe(1);
+    expect(output).toContain('Could not remove feat/a-busy');
+    expect(branches()).not.toContain('feat/b-done');
+  });
+
+  it('says so when origin cannot be fetched', () => {
+    git('remote', 'add', 'origin', path.join(root, 'missing.git'));
+
+    expect(prune().output).toContain('Could not fetch origin');
   });
 });

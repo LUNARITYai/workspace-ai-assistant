@@ -212,9 +212,9 @@ npm run git:prune             # dry run: what would be removed or kept, and why
 npm run git:prune -- --apply  # remove the listed worktrees, then the branches
 ```
 
-A branch is removed when its PR is merged, or when `main` already has all its changes. `main`, the current branch and branches with an open PR stay, as does a merged branch with later commits. A worktree with uncommitted changes stays with its branch; removing a clean worktree also deletes its ignored files, such as a `.env`. Each deletion prints the commit, so `git branch <name> <commit>` restores it.
+A branch is removed when its PR is merged, or when `main` already has all its changes. `main`, the current branch and branches with an open PR stay, as does a merged branch with later commits. It runs `git fetch --prune origin` first, also in a dry run. A worktree with uncommitted changes, a lock or another worktree inside stays with its branch; removing a clean worktree also deletes its ignored files, such as a `.env`. Each deletion prints the commit, so `git branch <name> <commit>` restores it.
 
-Without GitHub (no network or no signed-in `gh`) the command says so and goes by gone upstream and patch equivalence. It cannot see open or merged PRs then, so check the dry run first.
+Without GitHub (no network or no signed-in `gh`) the command says so and goes by gone upstream and patch equivalence. It cannot see open or merged PRs then, and it removes a branch with a gone upstream even if it has commits you never pushed, so check the dry run first.
 
 ## Logs
 
