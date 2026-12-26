@@ -2,6 +2,26 @@
 
 A self-hosted starter for a multi-tenant AI chat application: authenticated, workspace-isolated chat with streamed output. You fork it, set environment variables and run one instance (see `docs/adr/0005-self-hosted-starter.md` and `docs/product.md`). Each Conversation is stored in PostgreSQL, private to the User who had it in that Workspace, so a reload keeps it.
 
+## Screenshots
+
+Synthetic demo data.
+
+The same Conversation in the dark and light theme:
+
+![A Conversation in the Northstar Studio Workspace, dark theme](docs/screenshots/readme/chat-dark.png)
+
+![The same Conversation, light theme](docs/screenshots/readme/chat-light.png)
+
+Each Workspace has its own Appearance (background, font, accent). Here is another Workspace, Harbor Analytics:
+
+![A Conversation in the Harbor Analytics Workspace with a serif font and violet accent](docs/screenshots/readme/appearance-harbor.png)
+
+| Members and Invitations | Workspace settings |
+| --- | --- |
+| ![Members screen](docs/screenshots/readme/members.png) | ![Workspace settings screen](docs/screenshots/readme/settings.png) |
+
+<img src="docs/screenshots/readme/chat-mobile.png" alt="A Conversation on a phone-sized screen" width="320">
+
 ## Local setup
 
 Requirements: Node.js 20+, PostgreSQL listening on localhost port 5433 (the port in `.env.example`), and a local database named `workspace_ai`.
