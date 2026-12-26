@@ -203,6 +203,19 @@ Unit and route tests use controlled streams and fake adapters, so they require n
 
 CI runs these checks on pull requests and pushes to `main`. Its PostgreSQL 16 service uses a fresh `workspace_ai_test` database. Demo passwords and the Better Auth secret in CI are synthetic job-local values. CI and Playwright run with `AI_PROVIDER=fake`, which is allowed only when `APP_ENV` is `development` or `test` (in `production` or with no `APP_ENV` it is a configuration error); `AI_FAKE_DELAY_MS` controls its pause before each response chunk (default `120` ms). CI supplies no AI key or production credentials.
 
+## Pruning merged branches
+
+PRs merge by squash, so `git branch --merged` never finds them. After a merge, run:
+
+```sh
+npm run git:prune             # dry run: what would be removed or kept, and why
+npm run git:prune -- --apply  # remove the listed worktrees, then the branches
+```
+
+A branch is removed when its PR is merged, or when `main` already has all its changes. `main`, the current branch and branches with an open PR stay, as does a merged branch with later commits. A worktree with uncommitted changes stays with its branch; removing a clean worktree also deletes its ignored files, such as a `.env`. Each deletion prints the commit, so `git branch <name> <commit>` restores it.
+
+Without GitHub (no network or no signed-in `gh`) the command says so and goes by gone upstream and patch equivalence. It cannot see open or merged PRs then, so check the dry run first.
+
 ## Logs
 
 The app writes structured JSON logs, one line per event, to stdout. A Deployer reads them with `docker compose logs app`. Only `src/lib/logger.ts` writes logs. Today the chat route (`/api/chat`) logs a line for each failure it turns into an error response, for a failed save of a Conversation turn, and for an AI provider failure. The responses to the client do not change.
