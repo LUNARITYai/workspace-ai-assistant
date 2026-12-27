@@ -17,7 +17,8 @@
     "bootstrap": "tsx scripts/bootstrap.ts",
     "db:docs": "tsx scripts/schema-doc.ts",
     "db:docs:check": "tsx scripts/schema-doc.ts --check",
-    "db:studio": "tsx scripts/studio.ts"
+    "db:studio": "tsx scripts/studio.ts",
+    "git:prune": "tsx scripts/prune-branches.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.114",
